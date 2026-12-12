@@ -47,22 +47,27 @@ struct Measurement
 template <typename T, size_t N>
 Measurement run_once()
 {
-    std::array<T, N> number;
+    // Создаём 5000 отдельных 4096-битных чисел.
+    std::vector<std::array<T, N>> numbers(REPETITIONS);
 
-    // Заполняем число одинаковыми блоками.
-    for (size_t i = 0; i < N; ++i)
+    // Заполняем все числа до начала измерения.
+    for (int j = 0; j < REPETITIONS; ++j)
     {
-        number[i] = static_cast<T>(
-            0x5555555555555555ULL
-        );
+        for (size_t i = 0; i < N; ++i)
+        {
+            numbers[j][i] = static_cast<T>(
+                0x5555555555555555ULL
+            );
+        }
     }
 
     // Начинаем измерение.
     auto start = std::chrono::steady_clock::now();
 
-    for (int i = 0; i < REPETITIONS; ++i)
+    // Каждое число удваивается один раз.
+    for (int j = 0; j < REPETITIONS; ++j)
     {
-        double_number(number);
+        double_number(numbers[j]);
     }
 
     // Завершаем измерение.
@@ -73,12 +78,15 @@ Measurement run_once()
             finish - start
         );
 
-    // Используем результат вычислений.
+    // Вычисляем контрольное значение после измерения.
     uint64_t checksum = 0;
 
-    for (size_t i = 0; i < N; ++i)
+    for (int j = 0; j < REPETITIONS; ++j)
     {
-        checksum = checksum * 31 + number[i];
+        for (size_t i = 0; i < N; ++i)
+        {
+            checksum = checksum * 31 + numbers[j][i];
+        }
     }
 
     return {elapsed.count(), checksum};
@@ -99,13 +107,15 @@ void benchmark_type(const char* type_name)
         Measurement result = run_once<T, N>();
 
         times.push_back(result.time);
-        checksum ^= result.checksum;
+
+        // Суммируем контрольные значения всех запусков.
+        checksum += result.checksum;
 
         std::cout << "Запуск " << i + 1
                   << ": " << result.time << " мкс\n";
     }
 
-    // Сортируем результаты для поиска медианы.
+    // Сортируем результаты для поиска статистики.
     std::sort(times.begin(), times.end());
 
     long long minimum = times.front();
